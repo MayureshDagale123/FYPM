@@ -1,0 +1,12 @@
+const authorizeRole = (...roles) => {
+  return (req, res, next) => {
+    if (!req.user || !roles.includes(req.user.role)) {
+      const error = new Error('Forbidden: insufficient permissions');
+      error.statusCode = 403;
+      return next(error);
+    }
+    next();
+  };
+};
+
+module.exports = authorizeRole;

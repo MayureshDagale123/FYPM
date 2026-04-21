@@ -1,0 +1,194 @@
+================================================================================
+  FYP MANAGEMENT SYSTEM — COMPLETE PROJECT PROMPT
+  Full-stack web application for managing Final Year Projects in a polytechnic
+================================================================================
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+1. PROJECT OVERVIEW
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Build a full-stack FYP (Final Year Project) Management System for a polytechnic
+college. The system manages the entire FYP lifecycle: student group formation,
+admin approval, supervisor assignment, project proposal, attendance, feedback,
+file sharing, daily diary, and real-time chat.
+
+The system has THREE user roles:
+  - ADMIN     — manages students, teachers, groups, and project approvals
+                (scoped strictly to their own department)
+  - STUDENT   — forms groups, submits proposals, tracks progress
+  - TEACHER   — supervises assigned groups, reviews proposals, takes attendance,
+                gives feedback, views student diaries
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+2. TECH STACK
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+BACKEND
+  - Node.js + Express.js
+  - MongoDB + Mongoose (ODM)
+  - Socket.io (real-time notifications + chat)
+  - JWT (access token in Authorization header + refresh token in httpOnly cookie)
+  - bcryptjs (password hashing)
+  - Cloudinary (file/image storage via multer buffer upload)
+  - Nodemailer + Gmail App Password (OTP emails)
+  - express-validator (input validation)
+  - helmet, cors, morgan, cookie-parser
+
+FRONTEND
+  - React 18 + Vite
+  - Tailwind CSS (darkMode: 'class')
+  - Redux Toolkit + RTK Query (state management + API caching)
+  - Framer Motion (animations)
+  - Socket.io-client (real-time)
+  - react-hot-toast (toasts)
+  - react-icons/md (Material Design icons)
+  - Recharts (charts on dashboards)
+  - date-fns (date formatting)
+  - jsPDF (PDF export)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+3. FOLDER STRUCTURE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+root/
+├── backend/
+│   ├── config/
+│   │   ├── db.js                  (mongoose connect)
+│   │   └── cloudinary.js          (cloudinary config)
+│   ├── controllers/
+│   │   ├── auth.controller.js
+│   │   ├── user.controller.js
+│   │   ├── group.controller.js
+│   │   ├── joinRequest.controller.js
+│   │   ├── groupRequest.controller.js
+│   │   ├── project.controller.js
+│   │   ├── projectRequest.controller.js
+│   │   ├── message.controller.js
+│   │   ├── notification.controller.js
+│   │   ├── feedback.controller.js
+│   │   ├── attendance.controller.js
+│   │   ├── file.controller.js
+│   │   └── dailyDiary.controller.js
+│   ├── middleware/
+│   │   ├── verifyToken.js         (JWT auth)
+│   │   ├── authorizeRole.js       (role guard)
+│   │   ├── requireSameDept.js     (admin dept scoping)
+│   │   ├── upload.js              (multer memoryStorage)
+│   │   └── errorHandler.js        (global error handler)
+│   ├── models/
+│   │   ├── User.model.js
+│   │   ├── Group.model.js
+│   │   ├── Project.model.js
+│   │   ├── GroupRequest.model.js
+│   │   ├── JoinRequest.model.js
+│   │   ├── ProjectRequest.model.js
+│   │   ├── Message.model.js
+│   │   ├── Notification.model.js
+│   │   ├── Feedback.model.js
+│   │   ├── Attendance.model.js
+│   │   ├── File.model.js
+│   │   └── DailyDiary.model.js
+│   ├── routes/
+│   │   ├── auth.routes.js
+│   │   ├── user.routes.js
+│   │   ├── group.routes.js
+│   │   ├── joinRequest.routes.js
+│   │   ├── groupRequest.routes.js
+│   │   ├── project.routes.js
+│   │   ├── projectRequest.routes.js
+│   │   ├── message.routes.js
+│   │   ├── notification.routes.js
+│   │   ├── feedback.routes.js
+│   │   ├── attendance.routes.js
+│   │   ├── file.routes.js
+│   │   └── dailyDiary.routes.js
+│   ├── utils/
+│   │   ├── generateTokens.js      (JWT helpers)
+│   │   ├── sendEmail.js           (nodemailer)
+│   │   ├── uploadToCloudinary.js  (buffer upload)
+│   │   ├── createNotification.js  (DB + socket emit)
+│   │   ├── roundRobin.js          (dept-strict supervisor assignment)
+│   │   └── deptAbbr.js            (dept → abbreviation map)
+│   ├── server.js
+│   ├── seed.js
+│   └── package.json
+│
+└── frontend/
+    ├── index.html                 (inline dark-mode script to prevent FOUC)
+    ├── vite.config.js
+    ├── tailwind.config.js
+    ├── src/
+    │   ├── main.jsx
+    │   ├── App.jsx                (routes + AnimatePresence)
+    │   ├── index.css              (shimmer, shake, theme bg)
+    │   ├── app/
+    │   │   ├── store.js
+    │   │   └── baseQuery.js       (RTK Query with silent token refresh)
+    │   ├── features/
+    │   │   ├── auth/
+    │   │   │   ├── authApi.js
+    │   │   │   └── authSlice.js   (localStorage rehydration)
+    │   │   ├── admin/adminApi.js
+    │   │   ├── student/studentApi.js
+    │   │   └── teacher/teacherApi.js
+    │   ├── hooks/
+    │   │   ├── useAuth.js
+    │   │   ├── useTheme.js        (dark/light + localStorage + FOUC fix)
+    │   │   ├── useSocket.js       (socket.io connection)
+    │   │   └── useRoleColor.js    (role → Tailwind color prefix)
+    │   ├── utils/
+    │   │   ├── animations.js      (Framer Motion variants)
+    │   │   ├── departments.js     (DEPARTMENTS array)
+    │   │   └── pdfExport.js
+    │   ├── components/
+    │   │   ├── ErrorBoundary.jsx
+    │   │   └── ui/
+    │   │       ├── Button.jsx
+    │   │       ├── Input.jsx
+    │   │       ├── Card.jsx
+    │   │       ├── Badge.jsx      (+ StatusBadge named export)
+    │   │       ├── Skeleton.jsx   (+ .Card .Row .Text presets)
+    │   │       ├── PageHeader.jsx
+    │   │       ├── Modal.jsx
+    │   │       ├── PageTransition.jsx
+    │   │       └── ErrorState.jsx
+    │   ├── layouts/
+    │   │   ├── AdminLayout.jsx
+    │   │   ├── StudentLayout.jsx
+    │   │   └── TeacherLayout.jsx
+    │   └── pages/
+    │       ├── Auth/
+    │       │   ├── Login.jsx
+    │       │   ├── Register.jsx
+    │       │   └── ForgotPassword.jsx
+    │       ├── Profile.jsx
+    │       ├── Admin/
+    │       │   ├── Dashboard.jsx
+    │       │   ├── Teachers.jsx
+    │       │   ├── Students.jsx
+    │       │   ├── Groups.jsx
+    │       │   ├── GroupRequests.jsx
+    │       │   ├── SupervisorAssign.jsx
+    │       │   ├── ProjectRequests.jsx
+    │       │   └── Notifications.jsx
+    │       ├── Student/
+    │       │   ├── Dashboard.jsx
+    │       │   ├── JoinRequests.jsx
+    │       │   ├── GroupDetail.jsx
+    │       │   ├── ProjectProposal.jsx
+    │       │   ├── Files.jsx
+    │       │   ├── Feedback.jsx
+    │       │   ├── DailyDiary.jsx
+    │       │   ├── Chat.jsx
+    │       │   └── Notifications.jsx
+    │       └── Teacher/
+    │           ├── Dashboard.jsx
+    │           ├── Groups.jsx
+    │           ├── ProjectProposals.jsx
+    │           ├── Attendance.jsx
+    │           ├── Feedback.jsx
+    │           ├── Files.jsx
+    │           ├── DailyDiary.jsx
+    │           ├── Chat.jsx
+    │           └── Notifications.jsx
+    └── package.json

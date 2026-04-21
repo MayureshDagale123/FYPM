@@ -1,0 +1,342 @@
+# Implementation Plan: FYP Management System
+
+## Overview
+
+Full-stack MERN implementation following a backend-first build order: server bootstrap → data models → auth → admin APIs → group formation → student/teacher pages → real-time features → file uploads → attendance → PDF export → supervisor assignment algorithm → UI polish → seed data → property-based tests.
+
+All backend code is JavaScript (Node.js/Express). All frontend code is JavaScript (React + Vite). Property-based tests use **fast-check** with Jest.
+
+## Tasks
+
+- [x] 1. Set up backend project structure and server bootstrap
+  - [x] 1.1 Initialise `/backend` with `package.json`, install dependencies (`express`, `mongoose`, `dotenv`, `cors`, `cookie-parser`, `morgan`, `bcryptjs`, `jsonwebtoken`, `nodemailer`, `multer`, `cloudinary`, `express-validator`, `socket.io`)
+    - Create `backend/server.js` with Express app, CORS, cookie-parser, morgan, and JSON body parser
+    - Wire Socket.io to the HTTP server instance
+    - Export `io` for use in controllers
+    - _Requirements: 19.3, 19.4_
+  - [x] 1.2 Create `backend/config/db.js` — Mongoose connection with error handling
+    - Connect in `server.js` before starting the listener
+    - _Requirements: 19.3_
+  - [x] 1.3 Create `backend/config/cloudinary.js` — initialise Cloudinary SDK from env vars
+    - _Requirements: 12.1_
+  - [x] 1.4 Create `backend/middleware/errorHandler.js` — global error handler
+    - Map `ValidationError` → 422, `CastError` → 400, duplicate key 11000 → 409, JWT errors → 401, unhandled → 500
+    - Return `{ success: false, message, errors? }` shape; include `stack` in development
+    - _Requirements: 19.3_
+  - [x] 1.5 Create `backend/middleware/verifyToken.js` and `backend/middleware/authorizeRole.js`
+    - `verifyToken` validates `Authorization: Bearer` header and attaches `req.user`
+    - `authorizeRole(...roles)` returns 403 if `req.user.role` not in allowed list
+    - _Requirements: 2.4, 2.6_
+  - [x] 1.6 Create `backend/middleware/upload.js` — Multer `memoryStorage` config
+    - _Requirements: 12.1_
+  - [x] 1.7 Initialise `/frontend` with Vite + React, install dependencies (`react-router-dom`, `@reduxjs/toolkit`, `react-redux`, `socket.io-client`, `tailwindcss`, `framer-motion`, `recharts`, `react-hot-toast`, `jspdf`, `html2canvas`, `date-fns`)
+    - Configure Tailwind CSS (`tailwind.config.js`, `postcss.config.js`)
+    - Set up `frontend/src/app/store.js` with Redux store skeleton
+    - _Requirements: 18.4_
+
+- [x] 2. Create all Mongoose models
+  - [x] 2.1 Create `backend/models/User.model.js`
+    - Fields: name, email, password, role (enum), department, rollNumber (unique sparse), mobileNumber, marksheetUrl, groupId (ref Group), isGroupAdmin, assignedGroups ([ref Group]), isActive, refreshToken, otpHash, otpExpiry, otpVerified
+    - _Requirements: 1.3, 1.6, 2.1_
+  - [x] 2.2 Create `backend/models/Group.model.js`
+    - Fields: groupId (unique), groupName, adminStudent (ref User), members ([ref User]), supervisor (ref User, nullable), project (ref Project, nullable), status (enum: forming/active/completed)
+    - _Requirements: 7.1, 10.2_
+  - [x] 2.3 Create `backend/models/JoinRequest.model.js`
+    - Fields: sender (ref User), receiver (ref User), status (enum: pending/accepted/rejected)
+    - _Requirements: 10.1_
+  - [x] 2.4 Create `backend/models/GroupRequest.model.js`
+    - Fields: requestedBy (ref User), members ([ref User]), status (enum: pending/approved/rejected)
+    - _Requirements: 7.1_
+  - [x] 2.5 Create `backend/models/Project.model.js`
+    - Fields: title, description, techStack ([String]), objectives ([String]), group (ref Group), supervisor (ref User), status (enum: approved/in_progress/completed), isCompleted, completedAt, deadline
+    - _Requirements: 8.1, 15.1_
+  - [x] 2.6 Create `backend/models/ProjectRequest.model.js`
+    - Fields: group (ref Group), submittedBy (ref User), title, description, techStack, objectives, status (enum: pending/approved/rejected), adminComment
+    - _Requirements: 8.1, 11.1_
+  - [x] 2.7 Create `backend/models/Message.model.js`
+    - Fields: groupId (ref Group), senderId (ref User), senderRole (enum: student/teacher), content (required), createdAt
+    - _Requirements: 16.2_
+  - [x] 2.8 Create `backend/models/Notification.model.js`
+    - Fields: userId (ref User), title, message, type (enum), isRead (default false), link, createdAt
+    - _Requirements: 17.2_
+  - [x] 2.9 Create `backend/models/Feedback.model.js`
+    - Fields: teacher (ref User), group (ref Group), student (ref User, nullable), type (enum: positive/negative/general), message, isRead (default false)
+    - _Requirements: 13.1_
+  - [x] 2.10 Create `backend/models/Attendance.model.js`
+    - Fields: group (ref Group), teacher (ref User), date (required), records ([{ student: ref User, status: enum }])
+    - Add unique compound index `{ group: 1, date: 1 }`
+    - _Requirements: 14.1, 14.3_
+  - [x] 2.11 Create `backend/models/File.model.js`
+    - Fields: group (ref Group), uploadedBy (ref User), category (enum), fileName, fileUrl, fileSize
+    - _Requirements: 12.1_
+
+- [x] 3. Build authentication system
+  - [x] 3.1 Create `backend/utils/generateTokens.js`
+    - `generateAccessToken(userId, role)` — signs JWT, 15 min expiry
+    - `generateRefreshToken(userId)` — signs JWT, 7 day expiry
+    - _Requirements: 2.1_
+  - [x] 3.2 Create `backend/utils/sendEmail.js` — Nodemailer Gmail SMTP wrapper
+    - Accepts `{ to, subject, html }` and sends via transporter
+    - _Requirements: 3.1, 4.2_
+  - [x] 3.3 Create `backend/utils/uploadToCloudinary.js`
+    - Accepts a buffer and mimetype, uploads via Cloudinary `upload_stream`, returns `{ url, public_id }`
+    - _Requirements: 12.1_
+  - [x] 3.4 Implement `POST /api/auth/register` in `auth.controller.js` + `auth.routes.js`
+    - Validate required fields with express-validator → 422 on failure
+    - Check duplicate email → 409
+    - If role "admin", verify `ADMIN_SECRET`
+    - If role "student", upload marksheet via Cloudinary
+    - Hash password with bcrypt (salt 12), set `isActive: true`, save user
+    - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 1.6_
+  - [x] 3.5 Implement `POST /api/auth/login`
+    - Find user by email, compare bcrypt hash
+    - Generate access + refresh tokens; store refresh token hash on user; set httpOnly cookie
+    - _Requirements: 2.1_
+  - [x] 3.6 Implement `POST /api/auth/refresh`
+    - Read refresh token from cookie, validate against stored value, rotate both tokens
+    - _Requirements: 2.2_
+  - [x] 3.7 Implement `POST /api/auth/logout`
+    - Clear httpOnly cookie, set `refreshToken: null` on user document
+    - _Requirements: 2.3_
+  - [x] 3.8 Implement forgot-password / OTP flow (`POST /api/auth/forgot-password`, `POST /api/auth/verify-otp`, `POST /api/auth/reset-password`)
+    - Generate 6-digit OTP, hash it, store with 10-min expiry, send via email
+    - Verify OTP: compare hash, check expiry, set `otpVerified: true`
+    - Reset password: require `otpVerified === true`, hash new password, clear OTP fields
+    - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5, 3.6_
+  - [ ]* 3.9 Write property tests for auth (Properties 1–7)
+    - **Property 1: Password is always stored as a bcrypt hash** — Validates: Requirements 1.3, 3.5
+    - **Property 2: Missing required fields always produce a 422 response** — Validates: Requirements 1.5
+    - **Property 3: Successful registration always sets isActive to true** — Validates: Requirements 1.6
+    - **Property 4: Login issues tokens; logout invalidates them** — Validates: Requirements 2.1, 2.3
+    - **Property 5: Refresh token rotation produces a new, distinct token** — Validates: Requirements 2.2
+    - **Property 6: Role-based access control rejects mismatched roles** — Validates: Requirements 2.6
+    - **Property 7: OTP generation stores a hashed value with a future expiry** — Validates: Requirements 3.1
+    - Test file: `backend/tests/auth.property.test.js`
+
+- [x] 4. Build Admin APIs and pages
+  - [x] 4.1 Implement teacher CRUD in `user.controller.js` + `user.routes.js`
+    - `POST /api/users/teachers` — create teacher, hash default password, send credentials email
+    - `GET /api/users/teachers` — list with search (name/email) and department filter
+    - `DELETE /api/users/teachers/:id` — remove teacher, null out `supervisor` on all assigned groups
+    - _Requirements: 4.1, 4.2, 4.3, 4.4_
+  - [x] 4.2 Implement student CRUD in `user.controller.js`
+    - `POST /api/users/students` — create student, check duplicate rollNumber → 409
+    - `GET /api/users/students` — list with search and filter by department/group membership
+    - `PATCH /api/users/students/:id/assign-group` — force-assign student to group
+    - `DELETE /api/users/students/:id` — remove from group, delete related JoinRequests
+    - _Requirements: 5.1, 5.2, 5.3, 5.4, 5.5_
+  - [x] 4.3 Implement group list and supervisor management in `group.controller.js` + `group.routes.js`
+    - `GET /api/groups` — list all groups with status and supervisor filters
+    - `PATCH /api/groups/:id/supervisor` — assign or remove supervisor (update both Group and User documents)
+    - _Requirements: 6.1, 6.2, 6.3_
+  - [x] 4.4 Implement GroupRequest approval in `groupRequest.controller.js` + `groupRequest.routes.js`
+    - `GET /api/group-requests` — list pending requests with members and date
+    - `PATCH /api/group-requests/:id` — approve (create Group with auto-generated groupId/groupName, set adminStudent) or reject (send Notification)
+    - Auto-reject if any member already belongs to an approved group
+    - _Requirements: 7.1, 7.2, 7.3, 7.4_
+  - [x] 4.5 Implement ProjectRequest approval in `projectRequest.controller.js` + `projectRequest.routes.js`
+    - `GET /api/project-requests` — list pending requests with full details
+    - `PATCH /api/project-requests/:id` — approve (create Project, notify Group_Admin) or reject (store adminComment, notify Group_Admin)
+    - `PATCH /api/projects/:id/deadline` — set deadline on approved project
+    - _Requirements: 8.1, 8.2, 8.3, 8.4_
+  - [x] 4.6 Build Admin frontend pages
+    - `AdminLayout.jsx` with `Sidebar` (desktop) and `BottomNav` (mobile)
+    - `Admin/Dashboard.jsx` — summary stats (total groups, active groups, groups without supervisor) + `BarChart` (Recharts) showing groups per teacher
+    - `Admin/Teachers.jsx` — table with search/filter, create modal, delete confirmation
+    - `Admin/Students.jsx` — table with search/filter, create modal, force-assign modal, delete confirmation
+    - `Admin/Groups.jsx` — table with status/supervisor filters
+    - `Admin/GroupRequests.jsx` — pending requests list with approve/reject actions
+    - `Admin/ProjectRequests.jsx` — pending proposals list with approve/reject + comment modal
+    - Wire all pages to RTK Query endpoints in `features/` slices
+    - _Requirements: 4.3, 4.5, 5.2, 6.1, 6.5, 7.3, 8.3_
+
+- [ ] 5. Checkpoint — Ensure all tests pass
+  - Ensure all tests pass, ask the user if questions arise.
+
+- [x] 6. Build Group Formation logic
+  - [x] 6.1 Implement JoinRequest flow in `joinRequest.controller.js` + `joinRequest.routes.js`
+    - `POST /api/join-requests` — create request, guard against sender already in a group, send Notification to receiver
+    - `PATCH /api/join-requests/:id` — accept or reject
+      - Accept + neither student has group → create new Group (receiver as adminStudent, both in members), update both users' `groupId`
+      - Accept + receiver already has group → add sender to existing group
+      - Reject → send Notification to sender
+    - Guard: if accepting student already has a group, return 4xx
+    - _Requirements: 10.1, 10.2, 10.3, 10.4, 10.5_
+  - [x] 6.2 Implement GroupRequest submission in `groupRequest.controller.js`
+    - `POST /api/group-requests` — Group_Admin submits request; guard: only Group_Admin, status "pending" blocks resubmission
+    - _Requirements: 10.6_
+  - [ ]* 6.3 Write property tests for JoinRequest (Properties 10–11)
+    - **Property 10: Accepting a JoinRequest between ungrouped students creates a group** — Validates: Requirements 10.2
+    - **Property 11: Students with a group cannot send or accept JoinRequests** — Validates: Requirements 10.5
+    - Test file: `backend/tests/joinRequest.property.test.js`
+  - [ ]* 6.4 Write property test for GroupRequest format (Property 8)
+    - **Property 8: Approved GroupRequest produces a correctly formatted group** — Validates: Requirements 7.1
+    - Test file: `backend/tests/group.property.test.js`
+
+- [x] 7. Build Student pages
+  - [x] 7.1 Build `Student/Dashboard.jsx` — group status summary, pending join requests count, project status badge
+    - _Requirements: 10.1, 11.3_
+  - [x] 7.2 Build `Student/JoinRequests.jsx` — list of students without a group, send request button, incoming requests with accept/reject actions
+    - _Requirements: 10.1, 10.4_
+  - [x] 7.3 Build `Student/GroupDetail.jsx` — group members list, Group_Admin badge, submit GroupRequest button (Group_Admin only)
+    - _Requirements: 10.6_
+  - [x] 7.4 Build `Student/ProjectProposal.jsx` — form to submit ProjectRequest (title, description, tech stack, objectives), status history list
+    - Guard: disable form if approved project exists or pending request exists
+    - _Requirements: 11.1, 11.2, 11.3, 11.4_
+  - [x] 7.5 Build `Student/Files.jsx` — file upload form (category selector + file input), files table filterable by category
+    - _Requirements: 12.1, 12.2, 12.4_
+  - [x] 7.6 Build `Student/Notifications.jsx` — notifications list sorted by date, mark-as-read action, unread badge in TopBar
+    - _Requirements: 17.3, 17.4, 17.5_
+  - [x] 7.7 Wire all Student pages to RTK Query slices in `features/`
+    - _Requirements: 10.1–10.6, 11.1–11.4, 12.1–12.4_
+
+- [x] 8. Build Teacher pages
+  - [x] 8.1 Build `Teacher/Dashboard.jsx` — list of assigned groups with project status and last attendance date
+    - _Requirements: 14.2_
+  - [x] 8.2 Build `Teacher/Attendance.jsx` — group selector, date picker, attendance form (present/absent/leave per student), history table
+    - _Requirements: 14.1, 14.2_
+  - [x] 8.3 Build `Teacher/Feedback.jsx` — feedback form (type, message, optional student target), feedback history list
+    - _Requirements: 13.1, 13.3_
+  - [x] 8.4 Build `Teacher/Files.jsx` — read-only view of group files filterable by category
+    - _Requirements: 12.4_
+  - [x] 8.5 Build `Teacher/Notifications.jsx` — same pattern as Student notifications page
+    - _Requirements: 17.3, 17.4, 17.5_
+  - [x] 8.6 Add "Mark Complete" button on group detail view; implement `PATCH /api/projects/:id/complete` in `project.controller.js`
+    - Set `isCompleted: true`, `completedAt`, status "completed"; update Group status to "completed"; notify all members
+    - Guard: return 400 if already completed
+    - _Requirements: 15.1, 15.2, 15.3_
+  - [x] 8.7 Wire all Teacher pages to RTK Query slices
+    - _Requirements: 13.1–13.4, 14.1–14.4, 15.1–15.3_
+
+- [ ] 9. Checkpoint — Ensure all tests pass
+  - Ensure all tests pass, ask the user if questions arise.
+
+- [x] 10. Implement Socket.io for chat and real-time notifications
+  - [x] 10.1 Implement Socket.io server logic in `server.js`
+    - On `join_rooms` event: validate user membership, join `groupId` room and `userId` room
+    - On `send_message` event: persist Message to DB, broadcast `new_message` to `groupId` room
+    - Reject room join if user is not a group member (emit error event)
+    - _Requirements: 16.1, 16.4, 16.5_
+  - [x] 10.2 Implement `GET /api/messages/:groupId` — return last 50 messages sorted by createdAt
+    - _Requirements: 16.3_
+  - [x] 10.3 Create a `createNotification(userId, payload, io)` helper in `utils/`
+    - Persist Notification to DB, emit `notification` event to `userId` room via `io`
+    - Call this helper from all controllers that trigger notifications (GroupRequest, ProjectRequest, JoinRequest, Feedback, File upload, Supervisor assignment, Project complete)
+    - _Requirements: 17.1, 17.2_
+  - [x] 10.4 Implement notification REST endpoints in `notification.controller.js` + `notification.routes.js`
+    - `GET /api/notifications` — all notifications for `req.user`, sorted by createdAt desc
+    - `PATCH /api/notifications/:id/read` — set `isRead: true`
+    - _Requirements: 17.3, 17.5_
+  - [x] 10.5 Create `frontend/src/hooks/useSocket.js`
+    - Connect to Socket.io server with auth token, emit `join_rooms`, listen for `new_message` and `notification` events
+    - Dispatch RTK Query cache invalidations or Redux actions on incoming events
+    - _Requirements: 16.1, 17.1_
+  - [x] 10.6 Build `Student/Chat.jsx` and `Teacher/Chat.jsx`
+    - Message list (last 50 on load, new messages appended via socket), message input form
+    - _Requirements: 16.1, 16.3_
+  - [ ]* 10.7 Write property tests for Message and Notification completeness (Properties 14–15)
+    - **Property 14: Every persisted Message contains all required fields** — Validates: Requirements 16.2
+    - **Property 15: Every persisted Notification contains all required fields** — Validates: Requirements 17.2
+    - Test files: `backend/tests/message.property.test.js`, `backend/tests/notification.property.test.js`
+
+- [x] 11. Implement file upload (Multer + Cloudinary)
+  - [x] 11.1 Implement `POST /api/files` in `file.controller.js` + `file.routes.js`
+    - Use `upload.single('file')` middleware
+    - Upload buffer to Cloudinary via `uploadToCloudinary.js`; on failure propagate 500 without creating File record
+    - Create File document with all required fields; send `file_uploaded` Notification to supervisor
+    - _Requirements: 12.1, 12.2, 12.3, 12.5_
+  - [x] 11.2 Implement `GET /api/files/:groupId` — list files for group, support `?category=` query param
+    - _Requirements: 12.4_
+  - [ ]* 11.3 Write property test for file record completeness (Property 12)
+    - **Property 12: File upload always produces a complete File record** — Validates: Requirements 12.1
+    - Test file: `backend/tests/file.property.test.js`
+
+- [x] 12. Implement Attendance system
+  - [x] 12.1 Implement `POST /api/attendance` in `attendance.controller.js` + `attendance.routes.js`
+    - Upsert using `findOneAndUpdate` with `{ group, date }` filter and `upsert: true` to enforce idempotency
+    - _Requirements: 14.1, 14.3_
+  - [x] 12.2 Implement `GET /api/attendance/:groupId` — return all attendance records for the group
+    - _Requirements: 14.2, 14.4_
+  - [ ]* 12.3 Write property test for attendance idempotence (Property 13)
+    - **Property 13: Attendance submission for the same group+date is idempotent** — Validates: Requirements 14.3
+    - Test file: `backend/tests/attendance.property.test.js`
+
+- [x] 13. Build PDF export for Groups table
+  - [x] 13.1 Create `frontend/src/utils/pdfExport.js`
+    - Use `html2canvas` to capture the groups table DOM node, then `jsPDF` to embed the canvas as an image and trigger download
+    - _Requirements: 6.4_
+  - [x] 13.2 Add "Export PDF" button to `Admin/Groups.jsx` wired to `pdfExport.js`
+    - _Requirements: 6.4_
+
+- [x] 14. Implement random supervisor assignment algorithm
+  - [x] 14.1 Create `backend/utils/roundRobin.js`
+    - `assignRoundRobin(groups, teachers)` — pure function, sorts teachers by current `assignedGroups.length` ascending, distributes groups in round-robin order
+    - Returns an array of `{ groupId, teacherId }` assignment pairs
+    - _Requirements: 9.1_
+  - [x] 14.2 Implement `POST /api/groups/assign-supervisors` — preview endpoint
+    - Fetch unassigned groups and all active teachers, call `assignRoundRobin`, return preview array without persisting
+    - If no unassigned groups, return informational message
+    - _Requirements: 9.2, 9.5_
+  - [x] 14.3 Implement `POST /api/groups/confirm-supervisors` — confirm endpoint
+    - Accept the preview array, persist all assignments (update Group.supervisor and Teacher.assignedGroups), send Notifications to each Group_Admin and assigned teacher
+    - _Requirements: 9.3_
+  - [x] 14.4 Build `Admin/SupervisorAssign.jsx`
+    - "Generate Preview" button → display assignment table; "Confirm" button → persist; "Regenerate" button → discard and re-fetch preview
+    - _Requirements: 9.2, 9.3, 9.4_
+  - [ ]* 14.5 Write property test for round-robin fairness (Property 9)
+    - **Property 9: Round-robin distributes groups with maximum fairness** — Validates: Requirements 9.1
+    - Test file: `backend/tests/roundRobin.property.test.js`
+
+- [ ] 15. Checkpoint — Ensure all tests pass
+  - Ensure all tests pass, ask the user if questions arise.
+
+- [x] 16. Add theme toggle, responsive layout, and loading states
+  - [x] 16.1 Create `frontend/src/hooks/useTheme.js`
+    - Read OS preference via `prefers-color-scheme` on first load; persist toggle choice to `localStorage`; apply `dark` class to `<html>` element immediately without reload
+    - _Requirements: 18.1, 18.2_
+  - [x] 16.2 Build `components/layout/Sidebar.jsx` (desktop, collapsible) and `components/layout/BottomNav.jsx` (mobile)
+    - Use Tailwind responsive classes (`hidden md:flex`, `flex md:hidden`) to switch between layouts
+    - _Requirements: 18.3_
+  - [x] 16.3 Build `components/layout/TopBar.jsx` — theme toggle button, NotificationBell with unread count badge, user avatar/name
+    - _Requirements: 17.4, 18.2_
+  - [x] 16.4 Apply Tailwind responsive utility classes across all pages to support screen widths from 320px
+    - _Requirements: 18.4_
+  - [x] 16.5 Wire `isLoading` / `isFetching` flags from RTK Query to `Spinner` components on buttons and data tables across all pages
+    - Add Framer Motion skeleton animations for initial data loads
+    - _Requirements: 19.2_
+  - [x] 16.6 Add `React Hot Toast` error toasts in RTK Query `baseQuery` wrapper for all API error responses
+    - Implement 401 auto-refresh retry logic in `baseQuery`: on 401, attempt token refresh, retry original request once; on second failure dispatch logout
+    - _Requirements: 19.1_
+  - [x] 16.7 Wrap each layout (`AdminLayout`, `StudentLayout`, `TeacherLayout`) with a React `ErrorBoundary` component that renders a fallback UI on render errors
+    - _Requirements: 19.3_
+
+- [x] 17. Write seed scripts for dummy data
+  - [x] 17.1 Create `backend/seed.js`
+    - Clear existing seeded documents (users, groups, joinRequests, groupRequests, projects, notifications, messages, attendance, files, feedback)
+    - Create 1 admin, 5 teachers, 20 students with bcrypt-hashed passwords
+    - Create 4 groups with members drawn from seeded students; assign supervisors to at least 2 groups
+    - _Requirements: 20.1, 20.2, 20.3, 20.4_
+  - [ ]* 17.2 Write property test for seed idempotence (Property 16)
+    - **Property 16: Seed script execution is idempotent** — Validates: Requirements 20.3
+    - Test file: `backend/tests/seed.property.test.js`
+
+- [ ] 18. Write property-based tests for all remaining correctness properties
+  - [ ]* 18.1 Verify all 16 property test files exist and pass with minimum 100 iterations each
+    - Configure fast-check `numRuns: 100` in each test
+    - Add tag comment `// Feature: fyp-management-system, Property <N>: <property_text>` at top of each file
+    - Test files: `auth.property.test.js` (Props 1–7), `group.property.test.js` (Prop 8), `roundRobin.property.test.js` (Prop 9), `joinRequest.property.test.js` (Props 10–11), `file.property.test.js` (Prop 12), `attendance.property.test.js` (Prop 13), `message.property.test.js` (Prop 14), `notification.property.test.js` (Prop 15), `seed.property.test.js` (Prop 16)
+    - Use `mongodb-memory-server` for in-memory DB in all backend property tests
+    - _Requirements: 1.3, 1.5, 1.6, 2.1–2.3, 2.6, 3.1, 7.1, 9.1, 10.2, 10.5, 12.1, 14.3, 16.2, 17.2, 20.3_
+
+- [x] 19. Final checkpoint — Ensure all tests pass
+  - Ensure all tests pass, ask the user if questions arise.
+
+## Notes
+
+- Tasks marked with `*` are optional and can be skipped for a faster MVP
+- Each task references specific requirements for traceability
+- Property tests use **fast-check** with `numRuns: 100` minimum
+- Unit/integration tests use **Jest + Supertest** (backend) and **Vitest + React Testing Library** (frontend)
+- `mongodb-memory-server` is used for all backend tests — no live DB required
+- Cloudinary and Nodemailer are mocked in tests
+- Socket.io is tested with an in-process server + `socket.io-client`

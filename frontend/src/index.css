@@ -1,0 +1,66 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Prevent white flash on page transitions in dark mode.
+   The body and root always match the current theme background so that
+   when Framer Motion fades a page out (opacity → 0) the surface behind
+   it is already the correct colour. */
+html {
+  background-color: #f9fafb; /* gray-50 — light mode default */
+}
+html.dark {
+  background-color: #111827; /* gray-900 — dark mode default */
+}
+body, #root {
+  min-height: 100vh;
+  background-color: inherit;
+}
+
+/* Global transitions for smooth theme switching.
+   Exclude elements that are actively animated by Framer Motion
+   (opacity / transform) so the CSS transition doesn't fight the JS animation. */
+*:not([style*="opacity"]):not([style*="transform"]),
+*:not([style*="opacity"]):not([style*="transform"])::before,
+*:not([style*="opacity"]):not([style*="transform"])::after {
+  transition: background-color 0.3s ease, border-color 0.3s ease;
+}
+
+/* Shimmer animation utilities */
+@layer utilities {
+  .animate-shimmer {
+    background: linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.4) 50%, transparent 100%);
+    background-size: 200% 100%;
+    animation: shimmer 1.5s infinite linear;
+  }
+  .dark .animate-shimmer {
+    background: linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.08) 50%, transparent 100%);
+    background-size: 200% 100%;
+    animation: shimmer 1.5s infinite linear;
+  }
+}
+
+/* Shimmer keyframe */
+@keyframes shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+/* Shake animation for invalid form fields */
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  20%       { transform: translateX(-6px); }
+  40%       { transform: translateX(6px); }
+  60%       { transform: translateX(-4px); }
+  80%       { transform: translateX(4px); }
+}
+
+@layer utilities {
+  .animate-shake {
+    animation: shake 0.4s ease-in-out;
+  }
+}
